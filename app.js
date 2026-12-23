@@ -268,6 +268,13 @@ function addFiles(incoming) {
   session.textContent = `${files.length} file${files.length === 1 ? '' : 's'} ready`;
 }
 
+function getBaseName(file, fallback = 'paperdesk') {
+  const raw = file?.name || '';
+  const dot = raw.lastIndexOf('.');
+  const base = (dot > 0 ? raw.slice(0, dot) : raw).trim();
+  return base || fallback;
+}
+
 function download(bytes, name, type = 'application/pdf') {
   const url = URL.createObjectURL(new Blob([bytes], { type }));
   const link = document.createElement('a');
@@ -373,7 +380,9 @@ async function imageToPdf() {
       height,
     });
   }
-  return { bytes: await pdf.save(), name: 'paperdesk-images.pdf' };
+  const name =
+    files.length === 1 ? `${getBaseName(files[0])}.pdf` : `${getBaseName(files[0])}_images.pdf`;
+  return { bytes: await pdf.save(), name };
 }
 
 async function mergePdfs() {
@@ -384,7 +393,7 @@ async function mergePdfs() {
     const pages = await output.copyPages(source, source.getPageIndices());
     pages.forEach((page) => output.addPage(page));
   }
-  return { bytes: await output.save(), name: 'paperdesk-merged.pdf' };
+  return { bytes: await output.save(), name: `${getBaseName(files[0])}_merged.pdf` };
 }
 
 async function extractPages() {
@@ -393,7 +402,7 @@ async function extractPages() {
   const output = await PDFDocument.create();
   const copied = await output.copyPages(source, pages);
   copied.forEach((page) => output.addPage(page));
-  return { bytes: await output.save(), name: 'paperdesk-extract.pdf' };
+  return { bytes: await output.save(), name: `${getBaseName(files[0])}_extracted.pdf` };
 }
 
 async function organizePages() {
@@ -412,7 +421,7 @@ async function organizePages() {
     }
     output.addPage(page);
   });
-  return { bytes: await output.save(), name: 'paperdesk-organized.pdf' };
+  return { bytes: await output.save(), name: `${getBaseName(files[0])}_organized.pdf` };
 }
 
 function readTargetSizeBytes() {
@@ -502,6 +511,7 @@ async function compressPdf() {
   const levelValue = document.querySelector('#compression-level').value;
   const isCustom = levelValue === 'custom';
   const originalSize = files[0].size;
+  const outputName = `${getBaseName(files[0])}_compressed.pdf`;
 
   let targetBytes = null;
   let fixedQuality = null;
@@ -510,7 +520,7 @@ async function compressPdf() {
     if (originalSize <= targetBytes) {
       return {
         bytes: new Uint8Array(await files[0].arrayBuffer()),
-        name: 'paperdesk-compressed.pdf',
+        name: outputName,
         message: `Already ${formatBytes(originalSize)}, within your ${formatBytes(targetBytes)} target — no quality lost.`,
       };
     }
@@ -547,7 +557,7 @@ async function compressPdf() {
           : `Done (${formatBytes(bytes.length)}). This PDF was already compact, so try Strong or Custom target size.`;
       return {
         bytes,
-        name: 'paperdesk-compressed.pdf',
+        name: outputName,
         message,
       };
     }
@@ -595,7 +605,7 @@ async function compressPdf() {
 
     return {
       bytes,
-      name: 'paperdesk-compressed.pdf',
+      name: outputName,
       message,
     };
   } finally {
@@ -645,7 +655,7 @@ async function watermarkPdf() {
     throw error;
   }
 
-  return { bytes: await source.save(), name: 'paperdesk-watermarked.pdf' };
+  return { bytes: await source.save(), name: `${getBaseName(files[0])}_watermarked.pdf` };
 }
 
 async function numberPages() {
@@ -669,12 +679,13 @@ async function numberPages() {
     });
   });
 
-  return { bytes: await source.save(), name: 'paperdesk-numbered.pdf' };
+  return { bytes: await source.save(), name: `${getBaseName(files[0])}_numbered.pdf` };
 }
 
 async function pdfToImages() {
   requireLocalServer();
   const pdfDocument = await loadPdfJsDocument(files[0]);
+  const baseName = getBaseName(files[0]);
   const totalPages = pdfDocument.numPages;
 
   try {
@@ -691,7 +702,7 @@ async function pdfToImages() {
         await page.render({ canvasContext: context, viewport }).promise;
         const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
         if (!blob) throw new Error(`Failed to render page ${pageNumber}.`);
-        download(blob, `paperdesk-page-${pageNumber}.png`, 'image/png');
+        download(blob, `${baseName}_page_${pageNumber}.png`, 'image/png');
         if (pageNumber < totalPages) {
           await new Promise((resolve) => setTimeout(resolve, 150));
         }
