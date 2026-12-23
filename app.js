@@ -74,7 +74,7 @@ const tools = {
     multiple: false,
     types: ['application/pdf'],
     options:
-      '<label for="compression-level">COMPRESSION LEVEL</label><select id="compression-level"><option value="0.6">Strong — smallest file</option><option value="0.78" selected>Balanced — recommended</option><option value="0.9">Gentle — clearer images</option></select><small>Pages are converted to images to reduce size. Text selection, links, forms, and searchability will not be kept.</small>',
+      '<label for="compression-level">COMPRESSION LEVEL</label><select id="compression-level"><option value="0.6">Strong — smallest file</option><option value="0.78" selected>Balanced — recommended</option><option value="0.9">Gentle — clearer images</option><option value="custom">Custom target size</option></select><div class="custom-size-row" id="custom-size-row" hidden><label for="target-size-value">TARGET MAXIMUM SIZE</label><div class="size-input-group"><input id="target-size-value" type="number" min="1" step="any" inputmode="decimal" placeholder="Example: 200" /><select id="target-size-unit" aria-label="Target size unit"><option value="KB" selected>KB</option><option value="MB">MB</option></select></div><small id="custom-size-hint">We will adjust image quality and resolution to fit under this size.</small></div><small>Pages are converted to images to reduce size. Text selection, links, forms, and searchability will not be kept.</small>',
   },
   watermark: {
     title: 'Watermark a PDF',
@@ -173,6 +173,7 @@ function renderFiles() {
     remove.onclick = () => {
       files.splice(index, 1);
       renderFiles();
+      updateCompressHint();
       session.textContent = files.length
         ? `${files.length} file${files.length === 1 ? '' : 's'} ready`
         : 'Ready when you are';
@@ -181,6 +182,36 @@ function renderFiles() {
     row.append(thumb, name, size, remove);
     list.append(row);
   });
+}
+
+function updateCompressHint() {
+  const hint = document.querySelector('#custom-size-hint');
+  if (!hint) return;
+  if (files.length) {
+    hint.textContent = `Current file: ${formatBytes(files[0].size)}. Enter your desired maximum size.`;
+  } else {
+    hint.textContent = 'We will adjust image quality and resolution to fit under this size.';
+  }
+}
+
+function wireToolOptions() {
+  if (activeTool !== 'compress') return;
+  const levelSelect = document.querySelector('#compression-level');
+  const customRow = document.querySelector('#custom-size-row');
+  const sizeInput = document.querySelector('#target-size-value');
+  if (!levelSelect || !customRow) return;
+
+  const syncCustomVisibility = () => {
+    const isCustom = levelSelect.value === 'custom';
+    customRow.hidden = !isCustom;
+    if (isCustom) {
+      updateCompressHint();
+      if (sizeInput && !sizeInput.value) sizeInput.focus();
+    }
+  };
+
+  levelSelect.addEventListener('change', syncCustomVisibility);
+  syncCustomVisibility();
 }
 
 function updateTool(tool) {
@@ -202,6 +233,7 @@ function updateTool(tool) {
     card.classList.toggle('selected', selected);
     card.setAttribute('aria-pressed', String(selected));
   });
+  wireToolOptions();
   renderFiles();
 }
 
@@ -232,6 +264,7 @@ function addFiles(incoming) {
     files.push(...accepted);
   }
   renderFiles();
+  updateCompressHint();
   session.textContent = `${files.length} file${files.length === 1 ? '' : 's'} ready`;
 }
 
@@ -382,77 +415,198 @@ async function organizePages() {
   return { bytes: await output.save(), name: 'paperdesk-organized.pdf' };
 }
 
+function readTargetSizeBytes() {
+  const valueInput = document.querySelector('#target-size-value');
+  const unitSelect = document.querySelector('#target-size-unit');
+  const raw = Number(valueInput?.value);
+  if (!Number.isFinite(raw) || raw <= 0) {
+    throw new Error('Enter a valid target size greater than 0.');
+  }
+  const unit = unitSelect?.value || 'KB';
+  const multiplier = unit === 'MB' ? 1048576 : 1024;
+  return Math.max(1024, Math.round(raw * multiplier));
+}
+
+async function renderPageCanvas(sourcePage, scale) {
+  const viewport = sourcePage.getViewport({ scale });
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.max(1, Math.ceil(viewport.width));
+  canvas.height = Math.max(1, Math.ceil(viewport.height));
+  const context = canvas.getContext('2d');
+  if (!context) {
+    canvas.width = 0;
+    canvas.height = 0;
+    throw new Error('Canvas is unavailable in this browser.');
+  }
+  context.fillStyle = '#ffffff';
+  context.fillRect(0, 0, canvas.width, canvas.height);
+  await sourcePage.render({ canvasContext: context, viewport }).promise;
+  return canvas;
+}
+
+function drawScaledCanvas(sourceCanvas, scale) {
+  if (scale >= 0.999) return sourceCanvas;
+  const scaled = document.createElement('canvas');
+  scaled.width = Math.max(1, Math.round(sourceCanvas.width * scale));
+  scaled.height = Math.max(1, Math.round(sourceCanvas.height * scale));
+  const context = scaled.getContext('2d');
+  if (!context) {
+    scaled.width = 0;
+    scaled.height = 0;
+    throw new Error('Canvas is unavailable in this browser.');
+  }
+  context.fillStyle = '#ffffff';
+  context.fillRect(0, 0, scaled.width, scaled.height);
+  context.imageSmoothingEnabled = true;
+  context.imageSmoothingQuality = 'high';
+  context.drawImage(sourceCanvas, 0, 0, scaled.width, scaled.height);
+  return scaled;
+}
+
+async function buildCompressedPdfFromPages(pageEntries, scale, quality) {
+  const output = await PDFDocument.create();
+  for (const entry of pageEntries) {
+    const ownedCanvas = entry.canvas ? drawScaledCanvas(entry.canvas, scale) : await renderPageCanvas(entry.sourcePage, scale);
+    try {
+      const jpegBlob = await new Promise((resolve) => {
+        ownedCanvas.toBlob(resolve, 'image/jpeg', quality);
+      });
+      if (!jpegBlob) {
+        throw new Error('Failed to compress PDF page.');
+      }
+      const jpeg = await jpegBlob.arrayBuffer();
+      const image = await output.embedJpg(jpeg);
+      const page = output.addPage([entry.width, entry.height]);
+      page.drawImage(image, {
+        x: 0,
+        y: 0,
+        width: entry.width,
+        height: entry.height,
+      });
+    } finally {
+      if (ownedCanvas !== entry.canvas) {
+        ownedCanvas.width = 0;
+        ownedCanvas.height = 0;
+      }
+    }
+  }
+  return output.save({ useObjectStreams: true });
+}
+
 async function compressPdf() {
   requireLocalServer();
   if (!files || files.length === 0) {
     throw new Error('Please select a PDF file.');
   }
 
-  const quality = Number(document.querySelector('#compression-level').value);
-  if (Number.isNaN(quality) || quality < 0.1 || quality > 1) {
-    throw new Error('Invalid compression quality.');
+  const levelValue = document.querySelector('#compression-level').value;
+  const isCustom = levelValue === 'custom';
+  const originalSize = files[0].size;
+
+  let targetBytes = null;
+  let fixedQuality = null;
+  if (isCustom) {
+    targetBytes = readTargetSizeBytes();
+    if (originalSize <= targetBytes) {
+      return {
+        bytes: new Uint8Array(await files[0].arrayBuffer()),
+        name: 'paperdesk-compressed.pdf',
+        message: `Already ${formatBytes(originalSize)}, within your ${formatBytes(targetBytes)} target — no quality lost.`,
+      };
+    }
+  } else {
+    fixedQuality = Number(levelValue);
+    if (Number.isNaN(fixedQuality) || fixedQuality < 0.1 || fixedQuality > 1) {
+      throw new Error('Invalid compression quality.');
+    }
   }
 
-  const originalSize = files[0].size;
   const source = await loadPdfJsDocument(files[0]);
-  const output = await PDFDocument.create();
+  const pageEntries = [];
+  const cacheCanvases = isCustom && source.numPages <= 12;
 
   try {
     for (let pageNumber = 1; pageNumber <= source.numPages; pageNumber++) {
       const sourcePage = await source.getPage(pageNumber);
-      const viewport = sourcePage.getViewport({ scale: 1.0 });
-      const canvas = document.createElement('canvas');
-      canvas.width = Math.ceil(viewport.width);
-      canvas.height = Math.ceil(viewport.height);
+      const baseViewport = sourcePage.getViewport({ scale: 1.0 });
+      const canvas = cacheCanvases ? await renderPageCanvas(sourcePage, 1.0) : null;
+      pageEntries.push({
+        sourcePage,
+        canvas,
+        width: baseViewport.width,
+        height: baseViewport.height,
+      });
+    }
 
-      try {
-        const context = canvas.getContext('2d');
-        if (!context) throw new Error('Canvas is unavailable in this browser.');
-        context.fillStyle = '#ffffff';
-        context.fillRect(0, 0, canvas.width, canvas.height);
+    if (!isCustom) {
+      const bytes = await buildCompressedPdfFromPages(pageEntries, 1.0, fixedQuality);
+      const savedPct = Math.round(((originalSize - bytes.length) / Math.max(originalSize, 1)) * 100);
+      const message =
+        bytes.length < originalSize
+          ? `Compressed: ${formatBytes(originalSize)} → ${formatBytes(bytes.length)} (${savedPct}% smaller).`
+          : `Done (${formatBytes(bytes.length)}). This PDF was already compact, so try Strong or Custom target size.`;
+      return {
+        bytes,
+        name: 'paperdesk-compressed.pdf',
+        message,
+      };
+    }
 
-        await sourcePage.render({
-          canvasContext: context,
-          viewport,
-        }).promise;
+    runButton.textContent = 'Optimizing for target size…';
+    const scaleCandidates = [1.0, 0.82, 0.68, 0.55, 0.42, 0.32, 0.24, 0.18];
+    const minQuality = 0.2;
+    const maxQuality = 0.92;
+    let bestFit = null;
+    let smallest = null;
 
-        const jpegBlob = await new Promise((resolve) => {
-          canvas.toBlob(resolve, 'image/jpeg', quality);
-        });
-        if (!jpegBlob) {
-          throw new Error('Failed to compress PDF page.');
+    for (const scale of scaleCandidates) {
+      const attemptMinQ = scale <= 0.18 ? 0.14 : minQuality;
+      const lowBytes = await buildCompressedPdfFromPages(pageEntries, scale, attemptMinQ);
+      if (!smallest || lowBytes.length < smallest.length) smallest = lowBytes;
+
+      if (lowBytes.length <= targetBytes) {
+        bestFit = lowBytes;
+        let low = attemptMinQ;
+        let high = maxQuality;
+        const highBytes = await buildCompressedPdfFromPages(pageEntries, scale, high);
+        if (highBytes.length <= targetBytes) {
+          bestFit = highBytes;
+        } else {
+          for (let i = 0; i < 6; i++) {
+            const mid = (low + high) / 2;
+            const midBytes = await buildCompressedPdfFromPages(pageEntries, scale, mid);
+            if (midBytes.length <= targetBytes) {
+              bestFit = midBytes;
+              low = mid;
+            } else {
+              high = mid;
+            }
+          }
         }
-
-        const jpeg = await jpegBlob.arrayBuffer();
-        const image = await output.embedJpg(jpeg);
-        const page = output.addPage([viewport.width, viewport.height]);
-        page.drawImage(image, {
-          x: 0,
-          y: 0,
-          width: viewport.width,
-          height: viewport.height,
-        });
-      } finally {
-        canvas.width = 0;
-        canvas.height = 0;
+        break;
       }
     }
+
+    const bytes = bestFit || smallest;
+    const savedPct = Math.round(((originalSize - bytes.length) / Math.max(originalSize, 1)) * 100);
+    const message = bestFit
+      ? `Compressed: ${formatBytes(originalSize)} → ${formatBytes(bytes.length)} (target: ${formatBytes(targetBytes)}, ${savedPct}% smaller).`
+      : `Closest possible size: ${formatBytes(bytes.length)} (target was ${formatBytes(targetBytes)}). Original was ${formatBytes(originalSize)}.`;
+
+    return {
+      bytes,
+      name: 'paperdesk-compressed.pdf',
+      message,
+    };
   } finally {
+    pageEntries.forEach((entry) => {
+      if (entry.canvas) {
+        entry.canvas.width = 0;
+        entry.canvas.height = 0;
+      }
+    });
     await source.destroy();
   }
-
-  const bytes = await output.save({ useObjectStreams: true });
-  const savedPct = Math.round(((originalSize - bytes.length) / Math.max(originalSize, 1)) * 100);
-  const message =
-    bytes.length < originalSize
-      ? `Compressed: ${formatBytes(originalSize)} → ${formatBytes(bytes.length)} (${savedPct}% smaller).`
-      : `Done (${formatBytes(bytes.length)}). This PDF was already compact, so try Strong compression for a smaller file.`;
-
-  return {
-    bytes,
-    name: 'paperdesk-compressed.pdf',
-    message,
-  };
 }
 
 async function watermarkPdf() {
@@ -577,6 +731,7 @@ input.onchange = () => {
 clearButton.onclick = () => {
   files = [];
   renderFiles();
+  updateCompressHint();
   session.textContent = 'Ready when you are';
 };
 
