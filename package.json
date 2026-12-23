@@ -1,0 +1,14 @@
+{
+  "name": "paperdesk-local",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Offline browser-based PDF utilities",
+  "scripts": {
+    "start": "node server.mjs",
+    "bundle:vendor": "node scripts/bundle-vendor.mjs"
+  },
+  "dependencies": {
+    "pdf-lib": "1.17.1",
+    "pdfjs-dist": "4.10.38"
+  }
+}

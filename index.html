@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="description" content="A private, offline PDF toolbox that runs in your browser." />
+    <title>Paperdesk — Local PDF tools</title>
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23ed684f'/%3E%3Ctext x='16' y='22' text-anchor='middle' font-family='Georgia,serif' font-size='20' fill='white'%3EP%3C/text%3E%3C/svg%3E" />
+    <link rel="stylesheet" href="./styles.css" />
+    <link rel="stylesheet" href="./tool-options.css" />
+  </head>
+  <body>
+    <header class="topbar">
+      <a class="brand" href="#top" aria-label="Paperdesk home">
+        <span class="brand-mark" aria-hidden="true">P</span>
+        <span>PAPERDESK</span>
+      </a>
+      <nav aria-label="Main navigation">
+        <a href="#tools">Tools</a>
+        <a href="#how-it-works">How it works</a>
+        <a href="#privacy">Privacy</a>
+      </nav>
+      <div class="topbar-actions">
+        <span class="local-pill"><i></i> Local mode</span>
+        <button class="icon-button" id="theme-toggle" type="button" aria-label="Use dark theme">◐</button>
+      </div>
+    </header>
+
+    <main id="top">
+      <section class="hero">
+        <div class="hero-copy">
+          <p class="eyebrow">PRIVATE PDF WORKSPACE</p>
+          <h1>Every document task.<br /><em>Right on your computer.</em></h1>
+          <p class="hero-text">A calm, local-first place to turn images into PDFs, prepare documents, and keep your files where they belong: on your device.</p>
+          <div class="hero-actions">
+            <a class="button button-primary" href="#workspace">Choose files <span>↓</span></a>
+            <a class="button button-quiet" href="#tools">Explore tools</a>
+          </div>
+          <div class="trust-row">
+            <span>◉ No uploads</span><span>◉ No account</span><span>◉ Works offline</span>
+          </div>
+        </div>
+        <div class="hero-art" aria-hidden="true">
+          <div class="paper paper-back"></div>
+          <div class="paper paper-middle"></div>
+          <div class="paper paper-front">
+            <div class="paper-top"><span class="mini-logo">P</span><span>YOUR DOCUMENT</span></div>
+            <div class="paper-title"></div><div class="paper-line wide"></div><div class="paper-line"></div><div class="paper-line short"></div>
+            <div class="paper-shape"></div>
+            <div class="paper-bottom"><span></span><span></span></div>
+          </div>
+          <div class="float-chip chip-one">100% local</div>
+          <div class="float-chip chip-two">PDF</div>
+        </div>
+      </section>
+
+      <section class="tool-section" id="tools">
+        <div class="section-heading">
+          <p class="eyebrow">YOUR TOOLBOX</p>
+          <h2>Made for the everyday PDF jobs.</h2>
+          <p>Pick a tool, add your files, and save the result. Every operation runs in this browser, on this device.</p>
+        </div>
+        <div class="tool-grid">
+          <button class="tool-card selected" data-tool="image" type="button" aria-pressed="true"><span class="tool-icon coral">▧</span><span><strong>Image to PDF</strong><small>Turn JPG, PNG or WebP images into one PDF</small></span><b>Local</b></button>
+          <button class="tool-card" data-tool="merge" type="button" aria-pressed="false"><span class="tool-icon gold">⊞</span><span><strong>Merge PDF</strong><small>Combine PDFs in your preferred order</small></span><b>Local</b></button>
+          <button class="tool-card" data-tool="split" type="button" aria-pressed="false"><span class="tool-icon blue">✂</span><span><strong>Extract pages</strong><small>Make a new PDF from selected pages</small></span><b>Local</b></button>
+          <button class="tool-card" data-tool="organize" type="button" aria-pressed="false"><span class="tool-icon violet">↕</span><span><strong>Organize pages</strong><small>Reorder or rotate selected PDF pages</small></span><b>Local</b></button>
+          <button class="tool-card" data-tool="compress" type="button" aria-pressed="false"><span class="tool-icon green">⇣</span><span><strong>Compress PDF</strong><small>Make a smaller, shareable PDF locally</small></span><b>Local</b></button>
+          <button class="tool-card" data-tool="watermark" type="button" aria-pressed="false"><span class="tool-icon slate">⌑</span><span><strong>Watermark PDF</strong><small>Stamp custom text across every page</small></span><b>Local</b></button>
+          <button class="tool-card" data-tool="numbers" type="button" aria-pressed="false"><span class="tool-icon blue">#</span><span><strong>Page numbers</strong><small>Add page numbers to a PDF</small></span><b>Local</b></button>
+          <button class="tool-card" data-tool="pdf-image" type="button" aria-pressed="false"><span class="tool-icon violet">▣</span><span><strong>PDF to image</strong><small>Save every PDF page as a PNG image</small></span><b>Local</b></button>
+        </div>
+      </section>
+
+      <section class="workspace-section" id="workspace">
+        <div class="workspace-title"><div><p class="eyebrow">LOCAL WORKSPACE</p><h2 id="workspace-heading">Create a PDF from images</h2></div><span class="session-state" id="session-state">Ready when you are</span></div>
+        <div class="workspace">
+          <div class="dropzone" id="dropzone" tabindex="0" aria-describedby="dropzone-help">
+            <input id="file-input" type="file" accept="image/jpeg,image/png,image/webp" multiple />
+            <div class="upload-symbol">+</div>
+            <h3 id="dropzone-title">Drop images here</h3>
+            <p id="dropzone-help">or select JPG, PNG, or WebP files from your computer</p>
+            <button class="button button-primary" id="browse-button" type="button">Choose images</button>
+          </div>
+          <div class="file-panel">
+            <div class="file-panel-head"><span>FILES <span id="file-count">0</span></span><button id="clear-button" type="button">Clear all</button></div>
+            <ul id="file-list" class="file-list" aria-live="polite"><li class="empty-state">Your selected files will appear here.</li></ul>
+            <div class="tool-options" id="tool-options" hidden></div>
+            <button class="convert-button" id="convert-button" type="button" disabled>Convert to PDF <span>→</span></button>
+            <p class="local-note">Processing happens in this browser. Nothing is sent anywhere.</p>
+          </div>
+        </div>
+      </section>
+
+      <section class="steps" id="how-it-works">
+        <div class="section-heading"><p class="eyebrow">SIMPLE BY DESIGN</p><h2>Three small steps. Zero handoffs.</h2></div>
+        <ol>
+          <li><span>01</span><h3>Choose your files</h3><p>Your files stay in your browser tab.</p></li>
+          <li><span>02</span><h3>Set the order</h3><p>Review the file list before you create a PDF.</p></li>
+          <li><span>03</span><h3>Save locally</h3><p>Download the finished file directly to your computer.</p></li>
+        </ol>
+      </section>
+
+      <section class="privacy" id="privacy">
+        <div><p class="eyebrow">DESIGNED TO STAY PRIVATE</p><h2>Your documents don’t take a trip through the cloud.</h2></div>
+        <p>Paperdesk uses your browser’s local capabilities to work with files. Disconnect from the internet after loading this page and all tools will continue to work.</p>
+      </section>
+    </main>
+
+    <footer><a class="brand" href="#top"><span class="brand-mark">P</span><span>PAPERDESK</span></a><span>Local PDF tools for your desktop.</span><span>Built to run offline.</span></footer>
+    <div class="toast" id="toast" role="status" aria-live="polite"></div>
+    <script src="./vendor/pdf-lib.min.js"></script>
+    <script src="./app.js"></script>
+  </body>
+</html>
